@@ -1,47 +1,37 @@
-// progressStore: the ONLY place that reads and writes each player's level progress.
-// Saved in a JSON file for now (easy to swap for SQLite later without touching the routes).
-// Parts of this file were written with help from Claude (AI), then reviewed and modified by me.
-import fs from "fs/promises";
-import path from "path";
 
-const DATA_FILE = path.resolve("data", "progress.json");
+import { db } from "../db/database.js";
 
-// A brand-new player has only level 1 unlocked and no best results yet
-const NEW_PLAYER = { unlocked: 1, best: {} };
+const selectProgress = db.prepare(`
+  SELECT level_id, best_distance, stars, completed
+  FROM level_progress
+  WHERE user_id = ?
+`);
 
-async function readAll() {
-  try {
-    return JSON.parse(await fs.readFile(DATA_FILE, "utf8"));
-  } catch {
-    return {}; // { "<userId>": { unlocked, best } }
-  }
-}
+// "UPSERT": add the row, or if this player already has a row for this level, keep the BEST values
+const upsertResult = db.prepare(`
+  INSERT INTO level_progress (user_id, level_id, best_distance, stars, completed)
+  VALUES (@userId, @levelId, @distance, @stars, @completed)
+  ON CONFLICT (user_id, level_id) DO UPDATE SET
+    best_distance = MAX(best_distance, excluded.best_distance),
+    stars         = MAX(stars, excluded.stars),
+    completed     = MAX(completed, excluded.completed)
+`);
 
-async function writeAll(all) {
-  await fs.mkdir(path.dirname(DATA_FILE), { recursive: true });
-  await fs.writeFile(DATA_FILE, JSON.stringify(all, null, 2));
-}
-
+// → { unlocked: 2, best: { 1: { distance: 500, stars: 3 } } }
 export async function getProgress(userId) {
-  const all = await readAll();
-  return all[userId] || { ...NEW_PLAYER, best: {} };
+  const rows = selectProgress.all(userId);
+  const best = {};
+  let highestCompleted = 0;
+  for (const row of rows) {
+    best[row.level_id] = { distance: row.best_distance, stars: row.stars };
+    if (row.completed) highestCompleted = Math.max(highestCompleted, row.level_id);
+  }
+  // A new player has no rows → only level 1 is unlocked
+  return { unlocked: highestCompleted + 1, best };
 }
 
-// Save a finished run: keep the best distance/stars, and unlock the next level if completed
+// Save a finished run: keep the best distance/stars; completing a level unlocks the next one
 export async function saveLevelResult(userId, levelId, { distance, stars, completed }) {
-  const all = await readAll();
-  const progress = all[userId] || { ...NEW_PLAYER, best: {} };
-
-  const old = progress.best[levelId] || { distance: 0, stars: 0 };
-  progress.best[levelId] = {
-    distance: Math.max(old.distance, distance),
-    stars: Math.max(old.stars, stars),
-  };
-  if (completed && levelId >= progress.unlocked) {
-    progress.unlocked = levelId + 1;
-  }
-
-  all[userId] = progress;
-  await writeAll(all);
-  return progress;
+  upsertResult.run({ userId, levelId, distance, stars, completed: completed ? 1 : 0 });
+  return getProgress(userId);
 }

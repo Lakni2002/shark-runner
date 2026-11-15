@@ -22,7 +22,7 @@ router.get("/", requireLogin, async (req, res) => {
   }
 });
 
-// POST /api/puzzle/answer  { fish, chests } → { correct, timedOut, answer }
+// puzzle answer  { fish, chests } 
 router.post("/answer", requireLogin, (req, res) => {
   const puzzle = req.session.puzzle;
   if (!puzzle) return res.status(400).json({ error: "There is no puzzle to answer." });

@@ -1,5 +1,4 @@
-// React component that starts the Phaser game for one level inside a <div>.
-// Parts of this file were written with help from Claude (AI), then reviewed and modified by me.
+
 import { useEffect, useRef } from "react";
 import Phaser from "phaser";
 import { GameScene, WIDTH, HEIGHT } from "./GameScene";

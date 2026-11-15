@@ -1,12 +1,11 @@
-// Draws the game pictures with code and saves them as textures (the shark, fish and seaweed are PNG sprite sheets).
-// Parts of this file were written with help from Claude (AI), then reviewed and modified by me.
+
 
 export const TILE_W = 480;
 export const TILE_H = 720;
 const OUTLINE = 0x1b2b4a;
 
 export function makeTextures(scene, waterColor) {
-  // --- Water tile for this level (scrolls). Made fresh for each level colour. ---
+  // --- Water tile ---
   const waterKey = `water-${waterColor.toString(16)}`;
   if (!scene.textures.exists(waterKey)) {
     const g = scene.add.graphics();
@@ -20,7 +19,7 @@ export function makeTextures(scene, waterColor) {
     g.destroy();
   }
 
-  // --- Sea mine: dark body, orange spikes, red light (56 x 56) ---
+  // --- Sea mine ---
   if (!scene.textures.exists("mine")) {
     const g = scene.add.graphics();
     const c = 28;
@@ -39,7 +38,7 @@ export function makeTextures(scene, waterColor) {
     g.destroy();
   }
 
-  // --- Treasure chest (52 x 42) ---
+  // --- Treasure chest ---
   if (!scene.textures.exists("chest")) {
     const g = scene.add.graphics();
     g.fillStyle(0xffe27a, 0.35);

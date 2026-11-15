@@ -7,13 +7,13 @@ import { addRun } from "../services/scoreStore.js";
 const router = Router();
 const LEVEL_COUNT = 4;
 
-// GET /api/progress → { unlocked, best }
+// { unlocked, best }
 router.get("/", requireLogin, async (req, res) => {
   const progress = await getProgress(req.session.user.id);
   res.json(progress);
 });
 
-// POST /api/progress/:levelId  { score, distance, stars, completed } → updated progress
+// levelId  { score, distance, stars, completed } → updated progress
 router.post("/:levelId", requireLogin, async (req, res) => {
   const levelId = Number(req.params.levelId);
   const distance = Math.floor(Number(req.body.distance));
@@ -40,7 +40,7 @@ router.post("/:levelId", requireLogin, async (req, res) => {
   }
 
   const progress = await saveLevelResult(req.session.user.id, levelId, { distance, stars, completed });
-  // Also record the run for the leaderboard
+  
   await addRun({ userId: req.session.user.id, username: req.session.user.username, levelId, score, distance, completed });
   res.json(progress);
 });

@@ -36,7 +36,7 @@ export default function PuzzlePopup({ mode, onDone }) {
   const [sending, setSending] = useState(false);
   const submittedRef = useRef(false);
 
-  // Load a puzzle from the server (which gets it from the Fish API)
+  // Load a puzzle from the server 
   const load = useCallback(() => {
     setLoadError("");
     setPuzzle(null);
@@ -48,8 +48,7 @@ export default function PuzzlePopup({ mode, onDone }) {
       .catch((err) => setLoadError(err.message));
   }, []);
 
-  // Load once when the popup opens. (React's StrictMode runs effects twice while developing –
-  // the ref stops a second puzzle replacing the first, which would mix up the saved answer.)
+
   const startedRef = useRef(false);
   useEffect(() => {
     if (startedRef.current) return;
@@ -57,7 +56,7 @@ export default function PuzzlePopup({ mode, onDone }) {
     load();
   }, [load]);
 
-  // Send the answer (also used when time runs out)
+  // Send the answer 
   const submit = useCallback(async () => {
     if (submittedRef.current) return;
     submittedRef.current = true;

@@ -1,8 +1,4 @@
-// authService: the ONLY place in the frontend that talks to the server about accounts.
-// Pages call these functions; they never use fetch() directly (low coupling).
-// Parts of this file were written with help from Claude (AI), then reviewed and modified by me.
 
-// Send JSON to the server and return the JSON reply (or throw an Error with the server's message)
 async function request(url, options = {}) {
   let res;
   try {

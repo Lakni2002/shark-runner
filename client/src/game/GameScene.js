@@ -7,7 +7,7 @@ import { RULES } from "../config/levels";
 export const WIDTH = 480;
 export const HEIGHT = 720;
 
-// ---- Movement and difficulty settings (easy to tweak) ----
+// ---- Movement and difficulty settings 
 const SPEED_STEP = 14; // river gets this much faster every 75 m (pixels per second)
 const MAX_SPEED = 520;
 const SLOW_DOWN = 0.9; // a solved treasure puzzle multiplies the speed by this
@@ -82,12 +82,12 @@ export class GameScene extends Phaser.Scene {
     this.shark.play("swim");
     this.shark.body.setSize(70, 170); // hit box smaller than the picture (fins don't count)
 
-    // ---- Collisions: "when the shark touches X, run this function" ----
+    // ---- Collisions events ----
     this.physics.add.overlap(this.shark, this.fishGroup, this.eatFish, null, this);
     this.physics.add.overlap(this.shark, this.mineGroup, this.hitMine, null, this);
     this.physics.add.overlap(this.shark, this.chestGroup, this.collectChest, null, this);
 
-    // ---- Timer EVENT: a new fish or mine every SPAWN_EVERY ms ----
+    // ---- Timer EVENT ----
     this.time.addEvent({ delay: SPAWN_EVERY, loop: true, callback: this.spawnObject, callbackScope: this });
 
     // ---- Input: arrow keys / WASD, or drag on touch screens ----
@@ -98,7 +98,7 @@ export class GameScene extends Phaser.Scene {
     this.input.on("pointermove", (p) => { if (p.isDown) this.dragTarget = { x: p.x, y: p.y }; });
     this.input.on("pointerup", () => (this.dragTarget = null));
 
-    // ---- Listen to React (and stop listening when this scene ends) ----
+    
     const listeners = {
       "puzzle-result": (result) => this.applyPuzzleResult(result),
       "pause-game": () => this.scene.pause(),
@@ -244,7 +244,7 @@ export class GameScene extends Phaser.Scene {
   collectChest(shark, chest) {
     chest.destroy();
     this.chestOnScreen = false;
-    this.scene.pause(); // freeze the game while the puzzle is open
+    this.scene.pause(); 
     EventBus.emit("chest-collected"); // React opens the Treasure Puzzle
   }
 

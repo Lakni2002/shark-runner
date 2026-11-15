@@ -1,9 +1,6 @@
-// fishApiClient: the ONLY file that talks to the Fish Game API (interoperability).
-// If the API changes (new URL, new JSON format), only this file needs to change.
-// Fish Game API by Marc Conrad: http://marcconrad.com/uob/fish/doc.php
-// Parts of this file were written with help from Claude (AI), then reviewed and modified by me.
 
-// The URL can be changed without touching code (e.g. for testing): set FISH_API_URL
+
+
 const FISH_API_URL = process.env.FISH_API_URL || "http://marcconrad.com/uob/fish/api.php";
 const TIMEOUT_MS = 8000; // don't let a slow API freeze the game
 
