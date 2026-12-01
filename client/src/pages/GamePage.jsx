@@ -7,22 +7,30 @@ import { saveResult } from "../api/progressService";
 import PuzzlePopup from "../components/PuzzlePopup";
 import ResultPanel from "../components/ResultPanel";
 import GameNavbar from "../components/GameNavbar";
-import { AreaInfo, HowToPlay, FlagIcon, PauseIcon } from "../components/GameInfo";
+import { AreaInfo, HowToPlay, FlagIcon, PauseIcon, SoundIcon } from "../components/GameInfo";
+import { isSoundOn, setSoundOn as saveSoundOn } from "../game/soundSettings";
 
 const START_STATS = { score: 0, lives: RULES.lives, fish: 0, fishSinceChest: 0, distance: 0, speed: "1.0" };
 
-// Touch screen? (used to show "drag to steer" instead of arrow keys)
+
 const isTouch = typeof window !== "undefined" && window.matchMedia("(pointer: coarse)").matches;
 
 export default function GamePage({ user, level, hasNextLevel, onNextLevel, onExit }) {
   const [stats, setStats] = useState(START_STATS);
-  const [puzzleMode, setPuzzleMode] = useState(null); // "treasure" | "second-chance" | null
-  const [ending, setEnding] = useState(null); // { type: "complete" | "over", stats }
+  const [puzzleMode, setPuzzleMode] = useState(null); 
+  const [ending, setEnding] = useState(null); 
   const [saveMessage, setSaveMessage] = useState("");
   const [paused, setPaused] = useState(false);
-  const [menuOpen, setMenuOpen] = useState(false); // phone/tablet menu
+  const [menuOpen, setMenuOpen] = useState(false); 
+  const [soundOn, setSoundOn] = useState(isSoundOn);
 
-  // Listen to EVENTS from the Phaser game
+  // Sound button 
+  const toggleSound = () => {
+    saveSoundOn(!soundOn);
+    setSoundOn(!soundOn);
+  };
+
+  
   useEffect(() => {
     const onStats = (s) => setStats(s);
     const onChest = () => setPuzzleMode("treasure");
@@ -42,10 +50,10 @@ export default function GamePage({ user, level, hasNextLevel, onNextLevel, onExi
       EventBus.off("level-complete", onComplete);
       EventBus.off("game-over", onOver);
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    
   }, [level.id]);
 
-  // A run ended → show the panel and save the result to the player's account
+  
   const endRun = async (type, runStats) => {
     setMenuOpen(false);
     setEnding({ type, stats: runStats });
@@ -63,7 +71,7 @@ export default function GamePage({ user, level, hasNextLevel, onNextLevel, onExi
     }
   };
 
-  // Puzzle finished → tell the game what happened
+  // Puzzle finished 
   const handlePuzzleDone = (result) => {
     setPuzzleMode(null);
     EventBus.emit("puzzle-result", result);
@@ -82,14 +90,14 @@ export default function GamePage({ user, level, hasNextLevel, onNextLevel, onExi
   };
   const togglePause = () => (paused ? resume() : pause());
 
-  // Phone menu: opening it pauses the game, closing it lets the player resume
+  // Phone menu
   const openMenu = () => {
     pause();
     setMenuOpen(true);
   };
   const closeMenu = () => setMenuOpen(false);
 
-  // Escape key EVENT closes the menu
+  
   useEffect(() => {
     if (!menuOpen) return;
     const onKey = (e) => e.key === "Escape" && closeMenu();
@@ -111,15 +119,14 @@ export default function GamePage({ user, level, hasNextLevel, onNextLevel, onExi
 
       <GameNavbar level={level} stats={stats} playerName={user?.username} onExit={onExit} onOpenMenu={openMenu} menuOpen={menuOpen} />
 
-      {/* ---------- Main area: left panel | game | right panel ---------- */}
+      {/* ---------- Main area: ---------- */}
       <main className="relative z-10 flex min-h-0 flex-1 gap-4 p-2 sm:p-4 lg:p-5">
-        {/* Left panel (laptop only) */}
+       
         <aside className="hidden w-56 shrink-0 self-start rounded-2xl border-2 border-[#4fd6ff]/70 bg-[#0d4a8f]/80 p-4 lg:block">
           <AreaInfo level={level} stats={stats} />
         </aside>
 
-        {/* Game column. "containerType: size" lets the box below measure this column,
-            so the game box is always exactly 2:3 and as big as fits – no empty strips. */}
+        
         <div className="flex min-w-0 flex-1 items-center justify-center" style={{ containerType: "size" }}>
           <div className="relative aspect-[2/3] w-[min(100cqw,calc(100cqh*2/3))] overflow-hidden rounded-2xl border-4 border-[#4fd6ff] shadow-2xl sm:rounded-3xl">
             <PhaserGame key={level.id} level={level} />
@@ -148,12 +155,17 @@ export default function GamePage({ user, level, hasNextLevel, onNextLevel, onExi
           </div>
         </div>
 
-        {/* Right panel (laptop only) */}
+        {/* Right panel */}
         <aside className="hidden w-60 shrink-0 flex-col gap-4 self-start rounded-2xl border-2 border-[#4fd6ff]/70 bg-[#0d4a8f]/80 p-4 lg:flex">
           <HowToPlay touch={isTouch} />
-          <button type="button" onClick={togglePause} aria-label={paused ? "Resume game" : "Pause game"} className="grid h-12 w-12 place-items-center rounded-xl border-2 border-white/80 bg-[#1663b8] hover:bg-[#1d74d4]">
-            <PauseIcon paused={paused} />
-          </button>
+          <div className="flex gap-2">
+            <button type="button" onClick={togglePause} aria-label={paused ? "Resume game" : "Pause game"} className="grid h-12 w-12 place-items-center rounded-xl border-2 border-white/80 bg-[#1663b8] hover:bg-[#1d74d4]">
+              <PauseIcon paused={paused} />
+            </button>
+            <button type="button" onClick={toggleSound} aria-label={soundOn ? "Mute sound" : "Turn sound on"} aria-pressed={!soundOn} className="grid h-12 w-12 place-items-center rounded-xl border-2 border-white/80 bg-[#1663b8] hover:bg-[#1d74d4]">
+              <SoundIcon on={soundOn} />
+            </button>
+          </div>
         </aside>
 
         {/* Popups */}
@@ -171,7 +183,7 @@ export default function GamePage({ user, level, hasNextLevel, onNextLevel, onExi
         )}
       </main>
 
-      {/* ---------- Phone/tablet menu (slides in from the right) ---------- */}
+      
       {menuOpen && (
         <div className="fixed inset-0 z-40 lg:hidden">
           <button type="button" aria-label="Close menu" onClick={closeMenu} className="absolute inset-0 bg-[#04203f]/60" />
@@ -191,6 +203,9 @@ export default function GamePage({ user, level, hasNextLevel, onNextLevel, onExi
             <div className="flex flex-col gap-2">
               <button type="button" onClick={() => { closeMenu(); resume(); }} className="flex items-center justify-center gap-2 rounded-xl bg-[#4fd6ff] py-3 font-bold text-[#0b1a3a]">
                 <PauseIcon paused className="h-5 w-5" /> Resume game
+              </button>
+              <button type="button" onClick={toggleSound} aria-pressed={!soundOn} className="flex items-center justify-center gap-2 rounded-xl border-2 border-[#4fd6ff] py-3 font-bold">
+                <SoundIcon on={soundOn} className="h-5 w-5" /> Sound: {soundOn ? "On" : "Off"}
               </button>
               <button type="button" onClick={onExit} className="rounded-xl border-2 border-[#4fd6ff] py-3 font-bold">Back to map</button>
             </div>

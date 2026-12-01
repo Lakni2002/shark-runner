@@ -2,25 +2,23 @@
 
 
 const FISH_API_URL = process.env.FISH_API_URL || "http://marcconrad.com/uob/fish/api.php";
-const TIMEOUT_MS = 8000; // don't let a slow API freeze the game
+const TIMEOUT_MS = 8000; 
 
-// Get a new puzzle: { image (data URL), fish, chests }
+// Get a new puzzle
 export async function fetchPuzzle() {
   // 1. Ask the API for a puzzle in JSON format
   const res = await fetch(`${FISH_API_URL}?out=json`, { signal: AbortSignal.timeout(TIMEOUT_MS) });
   if (!res.ok) throw new Error(`Fish API replied with status ${res.status}`);
-  const data = await res.json(); // e.g. { question: "https://…/ch_…_007x004.png", fish: 4, chest: 7 }
+  const data = await res.json(); 
 
-  // 2. Check the reply has what we expect (never trust data from another system blindly)
+  
   const fish = Number(data.fish);
   const chests = Number(data.chest ?? data.chests);
   if (typeof data.question !== "string" || !Number.isInteger(fish) || !Number.isInteger(chests)) {
     throw new Error("Unexpected reply from the Fish API");
   }
 
-  // 3. Turn the picture into a data URL.
-  //    We do NOT send the API's image link to the browser: the file name contains the answers
-  //    (…_007x004.png = 7 chests, 4 fish), so a player could read it and cheat.
+
   const image = data.question.startsWith("http")
     ? await downloadAsDataUrl(data.question)
     : `data:image/png;base64,${data.question}`; // the API's base64 option sends the picture itself

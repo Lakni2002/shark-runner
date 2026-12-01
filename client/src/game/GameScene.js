@@ -3,42 +3,59 @@ import Phaser from "phaser";
 import { EventBus } from "./EventBus";
 import { makeTextures } from "./textures";
 import { RULES } from "../config/levels";
+import { isSoundOn } from "./soundSettings";
 
 export const WIDTH = 480;
 export const HEIGHT = 720;
 
-// ---- Movement and difficulty settings 
-const SPEED_STEP = 14; // river gets this much faster every 75 m (pixels per second)
+// ---- Movement and difficulty settings ----
+const SPEED_STEP = 14; 
 const MAX_SPEED = 520;
-const SLOW_DOWN = 0.9; // a solved treasure puzzle multiplies the speed by this
-const SHARK_SPEED = 360; // how fast the player can move the shark (pixels per second)
-const SHARK_TOP = HEIGHT * 0.45; // the shark can't swim higher than this
-const SPAWN_EVERY = 850; // ms between new fish or mines
+const SLOW_DOWN = 0.9; 
+const SHARK_SPEED = 360; 
+const SHARK_TOP = HEIGHT * 0.45; 
+const SPAWN_EVERY = 850; 
 const PIXELS_PER_METRE = 20;
-const SAFE_TIME = 1500; // ms the shark can't be hurt after hitting a mine
-const SEAWEED_EVERY_PX = 420; // a new seaweed patch after this much scrolling (decoration only)
+const SAFE_TIME = 1500; 
+const SEAWEED_EVERY_PX = 1600; 
+
+// Sound effects 
+const SOUNDS = {
+  chomp: 0.5,
+  boom: 0.7,
+  chest: 0.6,
+  correct: 0.6,
+  wrong: 0.5,
+  "level-complete": 0.7,
+  "game-over": 0.6,
+};
+const OCEAN_VOLUME = 0.25; 
 
 export class GameScene extends Phaser.Scene {
   constructor() {
     super("GameScene");
   }
 
-  // Phaser calls init() with the data we pass when starting the scene: { level }
+  
   init(data) {
     this.level = data.level;
+    
+    this.startSpeed = this.level.startSpeed * (this.level.sea?.speedFactor ?? 1);
   }
 
   preload() {
     this.load.spritesheet("shark", "/assets/game/shark-sheet.png", { frameWidth: 160, frameHeight: 230 });
     this.load.spritesheet("fish", "/assets/game/fish-sheet.png", { frameWidth: 96, frameHeight: 96 });
     this.load.spritesheet("seaweed", "/assets/game/seaweed-sheet.png", { frameWidth: 130, frameHeight: 190 });
+    Object.keys(SOUNDS).forEach((key) => this.load.audio(key, `/assets/sounds/${key}.wav`));
+    this.load.audio("ocean-loop", "/assets/sounds/ocean-loop.wav");
   }
 
   create() {
     makeTextures(this, this.level.waterColor);
 
     // ---- Game state ----
-    this.speed = this.level.startSpeed;
+    this.speed = this.startSpeed;
     this.score = 0;
     this.lives = RULES.lives;
     this.fishEaten = 0;
@@ -53,10 +70,10 @@ export class GameScene extends Phaser.Scene {
     // ---- Scrolling water ----
     this.water = this.add.tileSprite(WIDTH / 2, HEIGHT / 2, WIDTH, HEIGHT, `water-${this.level.waterColor.toString(16)}`);
 
-    // ---- Seaweed: decoration only (no physics, no collisions), scrolls with the water ----
+    
     this.seaweed = this.add.group();
-    this.nextSeaweedAt = 0;
-    for (let y = 80; y < HEIGHT; y += 300) this.addSeaweed(y); // some already on screen at the start
+    this.addSeaweed(HEIGHT * 0.35); // just one patch at the start
+    this.nextSeaweedAt = SEAWEED_EVERY_PX;
 
     // ---- Groups of things floating down ----
     this.fishGroup = this.physics.add.group();
@@ -82,15 +99,15 @@ export class GameScene extends Phaser.Scene {
     this.shark.play("swim");
     this.shark.body.setSize(70, 170); // hit box smaller than the picture (fins don't count)
 
-    // ---- Collisions events ----
+    // ---- Collisions ----
     this.physics.add.overlap(this.shark, this.fishGroup, this.eatFish, null, this);
     this.physics.add.overlap(this.shark, this.mineGroup, this.hitMine, null, this);
     this.physics.add.overlap(this.shark, this.chestGroup, this.collectChest, null, this);
 
-    // ---- Timer EVENT ----
+    
     this.time.addEvent({ delay: SPAWN_EVERY, loop: true, callback: this.spawnObject, callbackScope: this });
 
-    // ---- Input: arrow keys / WASD, or drag on touch screens ----
+    // ---- Input ----
     this.cursors = this.input.keyboard.createCursorKeys();
     this.wasd = this.input.keyboard.addKeys("W,A,S,D");
     this.dragTarget = null;
@@ -98,12 +115,25 @@ export class GameScene extends Phaser.Scene {
     this.input.on("pointermove", (p) => { if (p.isDown) this.dragTarget = { x: p.x, y: p.y }; });
     this.input.on("pointerup", () => (this.dragTarget = null));
 
-    
+    // ---- Sound ----
+    this.sound.mute = !isSoundOn();
+    this.ocean = this.sound.add("ocean-loop", { loop: true, volume: OCEAN_VOLUME });
+    this.ocean.play();
+    this.events.once("shutdown", () => this.ocean.destroy()); // stop it when the level ends or restarts
+
+   
     const listeners = {
       "puzzle-result": (result) => this.applyPuzzleResult(result),
-      "pause-game": () => this.scene.pause(),
-      "resume-game": () => this.scene.resume(),
+      "pause-game": () => {
+        this.scene.pause();
+        this.ocean.pause();
+      },
+      "resume-game": () => {
+        this.scene.resume();
+        this.ocean.resume();
+      },
       "restart-game": () => this.scene.restart({ level: this.level }),
+      "sound-changed": (on) => (this.sound.mute = !on), // sound button pressed
     };
     Object.entries(listeners).forEach(([name, fn]) => EventBus.on(name, fn));
     const stopListening = () => Object.entries(listeners).forEach(([name, fn]) => EventBus.off(name, fn));
@@ -117,29 +147,29 @@ export class GameScene extends Phaser.Scene {
     if (this.finished) return;
     const dt = delta / 1000;
 
-    // 1. Scroll the water and count the distance
+    
     this.water.tilePositionY -= this.speed * dt;
     this.distancePx += this.speed * dt;
     this.moveSeaweed(this.speed * dt);
     const metres = this.distancePx / PIXELS_PER_METRE;
 
-    // 2. Every 75 m → faster
+    
     if (metres >= this.nextSpeedUpAt) {
       this.nextSpeedUpAt += RULES.speedUpEveryMetres;
       this.setSpeed(this.speed + SPEED_STEP);
       this.popText(WIDTH / 2, 140, "Faster!", "#F5C451");
     }
 
-    // 3. Move the shark
+    
     this.moveShark(dt);
 
-    // 4. Reached the gate → level complete
+    
     if (metres >= this.level.targetMetres) {
       this.finishLevel();
       return;
     }
 
-    // 5. Remove things that floated off the bottom
+    
     [this.fishGroup, this.mineGroup, this.chestGroup].forEach((group) =>
       group.getChildren().forEach((obj) => {
         if (obj.y > HEIGHT + 60) {
@@ -149,7 +179,7 @@ export class GameScene extends Phaser.Scene {
       })
     );
 
-    // 6. Tell React the numbers ~10 times a second
+    
     if (time - (this.lastStatsAt || 0) > 100) {
       this.lastStatsAt = time;
       this.sendStats();
@@ -182,14 +212,14 @@ export class GameScene extends Phaser.Scene {
     if (isMine) {
       const mine = this.mineGroup.create(x, -40, "mine").setDepth(3);
       mine.body.setVelocityY(this.speed);
-      mine.body.setCircle(16, 12, 12); // only the body hurts, not the spikes
-      this.tweens.add({ targets: mine, angle: 360, duration: 6000, repeat: -1 }); // slow spin
+      mine.body.setCircle(16, 12, 12); 
+      this.tweens.add({ targets: mine, angle: 360, duration: 6000, repeat: -1 }); 
     } else {
       const fish = this.fishGroup.create(x, -50, "fish").setScale(0.7).setDepth(3);
       fish.body.setVelocityY(this.speed);
-      fish.body.setCircle(30, 18, 18); // hit area = the fish, not the whole bubble
-      fish.play({ key: "fish-swim", startFrame: Phaser.Math.Between(0, 7) }); // tail wiggles
-      // swims a little from side to side
+      fish.body.setCircle(30, 18, 18); 
+      fish.play({ key: "fish-swim", startFrame: Phaser.Math.Between(0, 7) }); 
+      
       const drift = Phaser.Math.Between(12, 24) * (Math.random() < 0.5 ? -1 : 1);
       const toX = Phaser.Math.Clamp(x + drift, 40, WIDTH - 40);
       this.tweens.add({ targets: fish, x: toX, angle: drift > 0 ? 8 : -8, duration: Phaser.Math.Between(700, 1000), ease: "Sine.easeInOut", yoyo: true, repeat: -1 });
@@ -203,10 +233,10 @@ export class GameScene extends Phaser.Scene {
     this.tweens.add({ targets: chest, scale: { from: 1, to: 1.12 }, duration: 400, yoyo: true, repeat: -1 });
   }
 
-  // ---- Seaweed (decoration) ----
+  // ---- Seaweed ----
   addSeaweed(y) {
     const leftSide = this.seaweed.getLength() % 2 === 0; // left, right, left, right…
-    const x = leftSide ? Phaser.Math.Between(40, 170) : Phaser.Math.Between(WIDTH - 170, WIDTH - 40);
+    const x = leftSide ? Phaser.Math.Between(55, 110) : Phaser.Math.Between(WIDTH - 110, WIDTH - 55); // near the sides only
     const patch = this.add.sprite(x, y, "seaweed").setDepth(1).setAlpha(0.9).setScale(Phaser.Math.FloatBetween(0.8, 1.05));
     patch.setFlipX(Math.random() < 0.5);
     patch.play({ key: "seaweed-sway", startFrame: Phaser.Math.Between(0, 3) });
@@ -221,7 +251,7 @@ export class GameScene extends Phaser.Scene {
     this.nextSeaweedAt -= pixels;
     if (this.nextSeaweedAt <= 0) {
       this.addSeaweed(-110);
-      this.nextSeaweedAt = SEAWEED_EVERY_PX + Phaser.Math.Between(-80, 120);
+      this.nextSeaweedAt = SEAWEED_EVERY_PX + Phaser.Math.Between(-300, 500); // not at a fixed rhythm
     }
   }
 
@@ -232,6 +262,7 @@ export class GameScene extends Phaser.Scene {
     this.fishEaten += 1;
     this.fishSinceChest += 1;
     this.popText(fish.x, fish.y, `+${RULES.fishPoints}`, "#3FD0C9");
+    this.playSound("chomp");
 
     // After every 5 fish → a treasure chest
     if (this.fishSinceChest >= RULES.fishPerChest && !this.chestOnScreen) {
@@ -244,15 +275,17 @@ export class GameScene extends Phaser.Scene {
   collectChest(shark, chest) {
     chest.destroy();
     this.chestOnScreen = false;
-    this.scene.pause(); 
+    this.playSound("chest");
+    this.scene.pause(); // freeze the game while the puzzle is open
     EventBus.emit("chest-collected"); // React opens the Treasure Puzzle
   }
 
   hitMine(shark, mine) {
-    if (this.time.now < this.safeUntil) return; // still blinking from the last hit
+    if (this.time.now < this.safeUntil) return; 
     mine.destroy();
     this.lives -= 1;
     this.cameras.main.shake(250, 0.01);
+    this.playSound("boom");
     this.sendStats();
 
     if (this.lives > 0) {
@@ -260,7 +293,7 @@ export class GameScene extends Phaser.Scene {
       return;
     }
 
-    // No lives left
+    
     if (!this.secondChanceUsed) {
       this.scene.pause();
       EventBus.emit("out-of-lives"); // React opens the Second Chance puzzle
@@ -269,12 +302,13 @@ export class GameScene extends Phaser.Scene {
     }
   }
 
-  // ---- React tells us the puzzle result ----
+  
   applyPuzzleResult({ mode, correct }) {
+    this.playSound(correct ? "correct" : "wrong");
     if (mode === "treasure") {
       if (correct) {
         this.score += RULES.chestPoints;
-        this.setSpeed(Math.max(this.level.startSpeed, this.speed * SLOW_DOWN));
+        this.setSpeed(Math.max(this.startSpeed, this.speed * SLOW_DOWN));
         this.popText(this.shark.x, this.shark.y - 60, `+${RULES.chestPoints}`, "#F5C451");
       }
       this.sendStats();
@@ -285,7 +319,7 @@ export class GameScene extends Phaser.Scene {
       this.secondChanceUsed = true;
       if (correct) {
         this.lives = 1;
-        this.mineGroup.getChildren().forEach((m) => { // clear mines near the shark
+        this.mineGroup.getChildren().forEach((m) => { 
           if (Phaser.Math.Distance.Between(m.x, m.y, this.shark.x, this.shark.y) < 160) m.destroy();
         });
         this.makeSafe(2000);
@@ -298,7 +332,11 @@ export class GameScene extends Phaser.Scene {
     }
   }
 
-  // ---- Helpers ----
+  
+  playSound(key) {
+    this.sound.play(key, { volume: SOUNDS[key] });
+  }
+
   makeSafe(ms) {
     this.safeUntil = this.time.now + ms;
     this.tweens.add({ targets: this.shark, alpha: 0.3, duration: 120, yoyo: true, repeat: Math.floor(ms / 240) - 1, onComplete: () => this.shark.setAlpha(1) });
@@ -309,7 +347,7 @@ export class GameScene extends Phaser.Scene {
     [this.fishGroup, this.mineGroup, this.chestGroup].forEach((group) =>
       group.getChildren().forEach((obj) => obj.body.setVelocityY(this.speed))
     );
-    this.shark.anims.timeScale = this.speed / this.level.startSpeed; // tail swishes faster
+    this.shark.anims.timeScale = this.speed / this.startSpeed; 
   }
 
   stopEverything() {
@@ -317,11 +355,13 @@ export class GameScene extends Phaser.Scene {
     this.physics.pause();
     this.time.removeAllEvents();
     this.shark.anims.pause();
+    this.ocean.stop();
   }
 
   finishLevel() {
     this.stopEverything();
     this.sendStats();
+    this.playSound("level-complete");
     EventBus.emit("level-complete", { ...this.getStats(), stars: Math.max(1, this.lives) });
   }
 
@@ -329,6 +369,7 @@ export class GameScene extends Phaser.Scene {
     this.stopEverything();
     this.shark.setTint(0xff6a4d);
     this.sendStats();
+    this.playSound("game-over");
     this.time.delayedCall(400, () => EventBus.emit("game-over", this.getStats()));
   }
 
@@ -347,7 +388,7 @@ export class GameScene extends Phaser.Scene {
       fish: this.fishEaten,
       fishSinceChest: this.fishSinceChest,
       distance: Math.min(Math.floor(this.distancePx / PIXELS_PER_METRE), this.level.targetMetres),
-      speed: (this.speed / this.level.startSpeed).toFixed(1),
+      speed: (this.speed / this.startSpeed).toFixed(1),
     };
   }
 

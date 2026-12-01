@@ -24,12 +24,14 @@ export default function App() {
     setPage("welcome");
   };
 
-  const handlePlay = (chosenLevel) => {
-    setLevel(LEVELS.find((l) => l.id === chosenLevel.id)); // full settings from config
+  
+  const handlePlay = (chosenLevel, sea = null) => {
+    setLevel({ ...LEVELS.find((l) => l.id === chosenLevel.id), sea }); // full settings from config + the sea
     setPage("game");
   };
 
-  const nextLevel = level && LEVELS.find((l) => l.id === level.id + 1);
+  const nextConfig = level && LEVELS.find((l) => l.id === level.id + 1);
+  const nextLevel = nextConfig && { ...nextConfig, sea: level.sea }; 
 
   if (page === "welcome") return <WelcomePage onStart={() => setPage("auth")} />;
   if (page === "auth") return <AuthPage onLoggedIn={handleLoggedIn} />;

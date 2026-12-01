@@ -24,6 +24,12 @@ export function AreaInfo({ level, stats }) {
           <p className="mt-1 whitespace-nowrap text-lg font-extrabold">{stats.fishSinceChest} / {RULES.fishPerChest} <span className="text-sm font-semibold">fish</span></p>
         </div>
       </div>
+      {level.sea && (
+        <div>
+          <p className="text-xs font-bold tracking-widest text-[#9fe7ff]">TODAY&apos;S SEA</p>
+          <p className="mt-1 text-sm font-bold">{level.sea.state} · waves {level.sea.waveHeight} m</p>
+        </div>
+      )}
     </div>
   );
 }
@@ -64,7 +70,7 @@ function Rule({ colour, children }) {
   );
 }
 
-// ---------- Icons (used by the navbar too) ----------
+// Icons 
 export function FlagIcon({ className = "h-5 w-5" }) {
   return (
     <svg viewBox="0 0 24 24" className={className} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
@@ -95,5 +101,14 @@ export function PauseIcon({ paused, className = "h-6 w-6" }) {
     <svg viewBox="0 0 24 24" className={className} fill="currentColor" aria-hidden="true"><path d="M7 4l13 8-13 8z" /></svg>
   ) : (
     <svg viewBox="0 0 24 24" className={className} fill="currentColor" aria-hidden="true"><rect x="6" y="4" width="4" height="16" rx="1" /><rect x="14" y="4" width="4" height="16" rx="1" /></svg>
+  );
+}
+
+export function SoundIcon({ on, className = "h-6 w-6" }) {
+  return (
+    <svg viewBox="0 0 24 24" className={className} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+      <path d="M4 9h4l5-4v14l-5-4H4z" fill="currentColor" />
+      {on ? <path d="M16 9a4 4 0 0 1 0 6M18.5 6.5a8 8 0 0 1 0 11" /> : <path d="M17 9l5 6M22 9l-5 6" />}
+    </svg>
   );
 }
